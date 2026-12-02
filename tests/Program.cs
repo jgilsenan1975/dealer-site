@@ -139,6 +139,51 @@ var tests = new List<(string Name, Func<Task> Run)>
         catch (InvalidOperationException) { }
     }),
 
+    ("Reviews: hidden until configured, then parsed and cached", async () =>
+    {
+        var handler = new FakeHandler(_ => Ok(SampleReviewsJson));
+        Assert(await new ReviewsService(new HttpClient(handler), new ReviewsOptions()).GetReviewsAsync() is null, "null when not configured");
+        Assert(handler.Requests.Count == 0, "Google not called without a key");
+
+        var now = DateTimeOffset.UtcNow;
+        var service = new ReviewsService(new HttpClient(handler), new ReviewsOptions { ApiKey = "k", PlaceId = "ChIJabc" }, () => now);
+        var r = (await service.GetReviewsAsync())!;
+        Assert(r.PlaceName == "Smith Motors" && r.Rating == 4.7 && r.TotalReviews == 128, "summary parsed");
+        Assert(r.Reviews.Count == 2, $"expected 2 reviews, got {r.Reviews.Count}");
+        var first = r.Reviews[0];
+        Assert(first.AuthorName == "Alex P" && first.Rating == 5 && first.RelativeTime == "a week ago", "review parsed");
+        Assert(first.Text.Contains("No pressure"), "review text");
+        Assert(r.Reviews[1].Text == "" && r.Reviews[1].AuthorPhotoUrl == "", "rating-only review tolerated");
+        Assert(r.WriteReviewUrl.EndsWith("placeid=ChIJabc"), r.WriteReviewUrl);
+
+        var sent = handler.Requests[0];
+        Assert(sent.RequestUri!.AbsolutePath == "/v1/places/ChIJabc", sent.RequestUri.ToString());
+        Assert(sent.Headers.GetValues("X-Goog-Api-Key").Single() == "k", "api key header");
+        Assert(sent.Headers.GetValues("X-Goog-FieldMask").Single().Contains("reviews"), "field mask");
+
+        await service.GetReviewsAsync();
+        Assert(handler.Requests.Count == 1, "second call served from cache");
+        now = now.AddHours(2);
+        await service.GetReviewsAsync();
+        Assert(handler.Requests.Count == 2, "refreshed after the cache expires");
+    }),
+
+    ("Reviews: keeps the last good copy if Google fails", async () =>
+    {
+        var fail = false;
+        var handler = new FakeHandler(_ => fail ? new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("{}") } : Ok(SampleReviewsJson));
+        var now = DateTimeOffset.UtcNow;
+        var service = new ReviewsService(new HttpClient(handler), new ReviewsOptions { ApiKey = "k", PlaceId = "p" }, () => now);
+        await service.GetReviewsAsync();
+        fail = true;
+        now = now.AddHours(2);
+        Assert((await service.GetReviewsAsync())!.TotalReviews == 128, "stale copy served");
+
+        var cold = new ReviewsService(new HttpClient(handler), new ReviewsOptions { ApiKey = "k", PlaceId = "p" });
+        try { await cold.GetReviewsAsync(); throw new Exception("expected failure"); }
+        catch (HttpRequestException ex) { Assert(ex.Message.Contains("403"), "status in message"); }
+    }),
+
     ("Rate limiter: blocks after the limit and recovers", () =>
     {
         var now = DateTimeOffset.UtcNow;
@@ -207,4 +252,28 @@ sealed class FailingSink : ILeadSink
 static partial class Program
 {
     static string StockPath => Path.Combine(AppContext.BaseDirectory, "stock.csv");
+
+    // Shape of a Google Places API (New) place details response.
+    const string SampleReviewsJson = """
+        {
+          "displayName": { "text": "Smith Motors", "languageCode": "en" },
+          "rating": 4.7,
+          "userRatingCount": 128,
+          "googleMapsUri": "https://maps.google.com/?cid=123",
+          "reviews": [
+            {
+              "rating": 5,
+              "relativePublishTimeDescription": "a week ago",
+              "publishTime": "2026-11-24T10:00:00Z",
+              "text": { "text": "No pressure, honest advice and the car was spotless.", "languageCode": "en" },
+              "authorAttribution": { "displayName": "Alex P", "uri": "https://www.google.com/maps/contrib/1", "photoUri": "https://lh3.googleusercontent.com/a/1" }
+            },
+            {
+              "rating": 4,
+              "relativePublishTimeDescription": "2 months ago",
+              "authorAttribution": { "displayName": "Sam K" }
+            }
+          ]
+        }
+        """;
 }

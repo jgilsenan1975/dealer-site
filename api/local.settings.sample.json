@@ -24,7 +24,10 @@
     "Email__From": "",
     "Email__To": "",
 
-    "Leads__TableConnection": ""
+    "Leads__TableConnection": "",
+
+    "Reviews__ApiKey": "",
+    "Reviews__PlaceId": ""
   },
   "Host": {
     "CORS": "*"

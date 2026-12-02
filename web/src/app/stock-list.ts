@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { catchError, map, of, startWith } from 'rxjs';
 import { ApiService, Vehicle } from './api.service';
 import { CarPhoto } from './car-photo';
+import { GoogleReviewsSection } from './google-reviews';
 import { GbpPipe, MilesPipe } from './format';
 
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; cars: Vehicle[] };
@@ -11,7 +12,7 @@ type Sort = 'price-asc' | 'price-desc' | 'year-desc' | 'mileage-asc';
 
 @Component({
   selector: 'app-stock-list',
-  imports: [RouterLink, CarPhoto, GbpPipe],
+  imports: [RouterLink, CarPhoto, GbpPipe, GoogleReviewsSection],
   template: `
     <section class="intro">
       <h1>Quality used cars, honestly priced</h1>
@@ -58,6 +59,8 @@ type Sort = 'price-asc' | 'price-desc' | 'year-desc' | 'mileage-asc';
         </ul>
       }
     }
+
+    <app-google-reviews />
   `,
   styles: `
     .intro { padding: 2.5rem 0 1.5rem; max-width: 40rem; }

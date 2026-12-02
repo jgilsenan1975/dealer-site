@@ -20,7 +20,7 @@ Visitor ──> Angular site ──> .NET Functions API ──┬──> Google 
 | Folder | What's in it |
 |---|---|
 | `core/` | All the business logic, with no NuGet dependencies: stock CSV parsing and caching, the chat service and its tool, lead email, validation, rate limiting |
-| `api/` | Thin Azure Functions (.NET 10 isolated) endpoints: `GET /api/stock`, `GET /api/dealer`, `POST /api/chat`, `POST /api/lead` |
+| `api/` | Thin Azure Functions (.NET 10 isolated) endpoints: `GET /api/stock`, `GET /api/dealer`, `GET /api/reviews`, `POST /api/chat`, `POST /api/lead` |
 | `web/` | Angular 22 site: stock list, car detail page with enquiry form, chat widget |
 | `tests/` | Dependency-free test runner for `core/` (10 tests) |
 | `sample-data/stock.csv` | Example stock sheet. Its columns are the template for the dealer's Google Sheet |
@@ -66,6 +66,17 @@ Locally, stock comes from `sample-data/stock.csv` until you set `Stock__SheetCsv
 
 The published link is public, so keep only stock information on that sheet, never customer details.
 
+## Google reviews
+
+The homepage shows the dealer's Google star rating and up to 5 recent reviews (Google's limit), with links to read all reviews and leave one. The section stays hidden until it's set up.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project, turn on billing, and enable **Places API (New)**.
+2. Create an **API key** and restrict it to Places API (New). Set a budget alert too. At this site's traffic it should stay within Google's free monthly usage, but check current Google Maps Platform pricing.
+3. Find the dealer's **Place ID** with Google's [Place ID Finder](https://developers.google.com/maps/documentation/javascript/examples/places-placeid-finder).
+4. Add `Reviews__ApiKey` and `Reviews__PlaceId` to the app settings. Optional: `Reviews__Language` (default `en-GB`) and `Reviews__CacheDuration` (default `01:00:00`).
+
+Google's terms require reviews to be shown unedited, with the reviewer's name and a Google attribution, which the section does. Google decides which 5 reviews are returned.
+
 ## Deploy to Azure
 
 1. **Push the repo to GitHub** (private is fine).
@@ -76,7 +87,7 @@ The published link is public, so keep only stock information on that sheet, neve
 
    Azure adds a GitHub Actions workflow that builds and deploys on every push.
 3. **API runtime:** `web/public/staticwebapp.config.json` asks for `dotnet-isolated:10.0`. If your Static Web App doesn't offer that runtime for its built-in API, deploy `api/` as its own **Azure Functions app (Flex Consumption plan)** instead and link it under **Static Web App → APIs → Link**.
-4. **Application settings** (Static Web App → Environment variables, or the Functions app's settings). Use the same names as `local.settings.sample.json`, for example `Claude__ApiKey`, `Stock__SheetCsvUrl`, `Dealer__Name`, `Email__SmtpHost`. Keep the API key here, never in the Angular code.
+4. **Application settings** (Static Web App → Environment variables, or the Functions app's settings). Use the same names as `local.settings.sample.json`, for example `Claude__ApiKey`, `Stock__SheetCsvUrl`, `Dealer__Name`, `Email__SmtpHost`, `Reviews__ApiKey`. Keep API keys here, never in the Angular code.
 5. **Custom domain:** buy it in the dealer's name, then add it under Static Web App → Custom domains. The SSL certificate is free and automatic.
 6. **Anthropic:** create an API key at console.anthropic.com and set a monthly spend limit.
 

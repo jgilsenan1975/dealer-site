@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, shareReplay } from 'rxjs';
+import { Observable, catchError, of, shareReplay } from 'rxjs';
 
 export interface Vehicle {
   id: string;
@@ -26,6 +26,25 @@ export interface DealerProfile {
   address: string;
   openingHours: string;
   extraInfo: string;
+}
+
+export interface GoogleReview {
+  authorName: string;
+  authorUrl: string;
+  authorPhotoUrl: string;
+  rating: number;
+  text: string;
+  relativeTime: string;
+  publishTime: string | null;
+}
+
+export interface GoogleReviews {
+  placeName: string;
+  rating: number | null;
+  totalReviews: number;
+  reviewsUrl: string;
+  writeReviewUrl: string;
+  reviews: GoogleReview[];
 }
 
 export interface ChatMessage {
@@ -54,6 +73,10 @@ export class ApiService {
   private readonly http = inject(HttpClient);
 
   readonly stock$: Observable<Vehicle[]> = this.http.get<Vehicle[]>('/api/stock').pipe(shareReplay(1));
+  /** Null when reviews aren't set up (204) or Google is unavailable; the section then stays hidden. */
+  readonly reviews$: Observable<GoogleReviews | null> = this.http
+    .get<GoogleReviews | null>('/api/reviews')
+    .pipe(catchError(() => of(null)), shareReplay(1));
   readonly dealer$: Observable<DealerProfile> = this.http.get<DealerProfile>('/api/dealer').pipe(shareReplay(1));
 
   chat(messages: ChatMessage[]): Observable<ChatResponse> {

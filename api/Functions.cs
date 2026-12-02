@@ -30,6 +30,25 @@ public sealed class StockFunctions(IStockService stock, DealerProfile dealer, IL
         new OkObjectResult(dealer);
 }
 
+public sealed class ReviewsFunctions(IReviewsService reviews, ILogger<ReviewsFunctions> logger)
+{
+    [Function("GetReviews")]
+    public async Task<IActionResult> GetReviews(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "reviews")] HttpRequest req)
+    {
+        try
+        {
+            var result = await reviews.GetReviewsAsync(req.HttpContext.RequestAborted);
+            return result is null ? new NoContentResult() : new OkObjectResult(result);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not load Google reviews");
+            return new ObjectResult(new { error = "Reviews are temporarily unavailable." }) { StatusCode = 503 };
+        }
+    }
+}
+
 public sealed class ChatFunctions(
     ChatService chat,
     RateLimits limits,

@@ -20,6 +20,7 @@ T Bind<T>(string section) where T : new()
 }
 
 var stockOptions = Bind<StockOptions>("Stock");
+var reviewsOptions = Bind<ReviewsOptions>("Reviews");
 var claudeOptions = Bind<ClaudeOptions>("Claude");
 var emailOptions = Bind<EmailOptions>("Email");
 var dealer = Bind<DealerProfile>("Dealer");
@@ -32,10 +33,15 @@ builder.Services.AddSingleton(dealer);
 
 builder.Services.AddHttpClient("stock", c => c.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddHttpClient("claude", c => c.Timeout = TimeSpan.FromSeconds(60));
+builder.Services.AddHttpClient("google", c => c.Timeout = TimeSpan.FromSeconds(10));
 
 // Singleton so the 5-minute stock cache is shared across requests.
 builder.Services.AddSingleton<IStockService>(sp =>
     new StockService(sp.GetRequiredService<IHttpClientFactory>().CreateClient("stock"), stockOptions));
+
+// Singleton so the Google reviews cache is shared across requests.
+builder.Services.AddSingleton<IReviewsService>(sp =>
+    new ReviewsService(sp.GetRequiredService<IHttpClientFactory>().CreateClient("google"), reviewsOptions));
 
 builder.Services.AddSingleton<ILeadSink>(sp =>
 {
