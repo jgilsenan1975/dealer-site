@@ -52,7 +52,7 @@ npm install
 npm start                                           # http://localhost:4200, proxies /api to 7071
 ```
 
-Stock comes from `sample-data/stock.csv` until you set `Stock__SheetCsvUrl`, both locally and once deployed (the file is bundled with the API), so the site shows sample cars before the Google Sheet is ready. Leads are logged; they're emailed once the `Email__*` settings are filled in.
+Locally, stock comes from `sample-data/stock.csv` until you set `Stock__SheetCsvUrl`. Leads are logged; they're emailed once the `Email__*` settings are filled in.
 
 ## Set up the Google Sheet
 
