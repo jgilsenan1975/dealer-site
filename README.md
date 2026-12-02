@@ -1,0 +1,103 @@
+# Dealer website with AI assistant
+
+A small, low-cost website for an independent car dealer:
+
+- **Stock pages** read live from a Google Sheet the dealer edits on their phone
+- **AI chat assistant** (Claude) that answers questions about the cars in stock and captures viewing requests
+- **Enquiry form** on every car page
+- **Leads emailed** to the dealer (and optionally stored in Azure Table Storage)
+
+Running cost for a 5–10 car dealer: roughly £3–10 a month (hosting, domain and AI usage).
+
+```
+Visitor ──> Angular site ──> .NET Functions API ──┬──> Google Sheet (stock)
+            (Azure Static Web Apps)               ├──> Claude API (chat)
+                                                  └──> Email (+ Table Storage) ──> Dealer
+```
+
+## Project layout
+
+| Folder | What's in it |
+|---|---|
+| `core/` | All the business logic, with no NuGet dependencies: stock CSV parsing and caching, the chat service and its tool, lead email, validation, rate limiting |
+| `api/` | Thin Azure Functions (.NET 10 isolated) endpoints: `GET /api/stock`, `GET /api/dealer`, `POST /api/chat`, `POST /api/lead` |
+| `web/` | Angular 22 site: stock list, car detail page with enquiry form, chat widget |
+| `tests/` | Dependency-free test runner for `core/` (10 tests) |
+| `sample-data/stock.csv` | Example stock sheet. Its columns are the template for the dealer's Google Sheet |
+
+## How the chatbot works
+
+- The browser sends the conversation so far to `POST /api/chat`. The API is stateless.
+- The API puts the dealer's details and the **whole stock list** in the system prompt. With 10 cars there's no need for search or RAG.
+- Claude has one tool, `submit_enquiry`. When a customer wants a viewing or call-back, the bot collects their name and phone or email, calls the tool, and the lead is emailed to the dealer. If contact details are missing, the tool tells the bot to ask for them.
+- Guardrails in the system prompt: only talk about listed stock, never invent prices or specs, no finance quotes (consumer credit is FCA-regulated), no agreeing prices or reservations, and ignore attempts to change the rules.
+- Cost controls: history capped at 20 messages, 1,000 characters each, 500 output tokens per reply, and 30 messages per visitor per hour. **Also set a monthly spend limit in the Claude Console.**
+
+## Run it locally
+
+You'll need the .NET 10 SDK, Node.js 22+, and Azure Functions Core Tools v4.
+
+```bash
+# 1. Tests
+dotnet run --project tests
+
+# 2. API
+cd api
+cp local.settings.sample.json local.settings.json   # then paste your Anthropic API key in
+func start                                          # runs on http://localhost:7071
+
+# 3. Website (in another terminal)
+cd web
+npm install
+npm start                                           # http://localhost:4200, proxies /api to 7071
+```
+
+Locally, stock comes from `sample-data/stock.csv` until you set `Stock__SheetCsvUrl`. Leads are logged; they're emailed once the `Email__*` settings are filled in.
+
+## Set up the Google Sheet
+
+1. Create a Google Sheet with this header row:
+   `Id, Make, Model, Variant, Year, Price, Mileage, Fuel, Transmission, Colour, Description, Photos, Status`
+   You can import `sample-data/stock.csv` to start.
+2. **Photos:** paste image links (https) into the Photos cell, separated by spaces. Images hosted on the dealer's existing site or any public image host work.
+3. **Status:** type `Sold` to hide a car. Delete the row once it's gone.
+4. **File → Share → Publish to web**, choose the stock sheet and **CSV**, then copy the link into `Stock__SheetCsvUrl`.
+   The site picks up changes within about 5 minutes.
+
+The published link is public, so keep only stock information on that sheet, never customer details.
+
+## Deploy to Azure
+
+1. **Push the repo to GitHub** (private is fine).
+2. **Create a Static Web App** in the Azure portal: choose the Standard plan for a business site (the Free plan has no SLA), connect the GitHub repo, and set:
+   - App location: `web`
+   - Output location: `dist/web/browser`
+   - API location: `api`
+
+   Azure adds a GitHub Actions workflow that builds and deploys on every push.
+3. **API runtime:** `web/public/staticwebapp.config.json` asks for `dotnet-isolated:10.0`. If your Static Web App doesn't offer that runtime for its built-in API, deploy `api/` as its own **Azure Functions app (Flex Consumption plan)** instead and link it under **Static Web App → APIs → Link**.
+4. **Application settings** (Static Web App → Environment variables, or the Functions app's settings). Use the same names as `local.settings.sample.json`, for example `Claude__ApiKey`, `Stock__SheetCsvUrl`, `Dealer__Name`, `Email__SmtpHost`. Keep the API key here, never in the Angular code.
+5. **Custom domain:** buy it in the dealer's name, then add it under Static Web App → Custom domains. The SSL certificate is free and automatic.
+6. **Anthropic:** create an API key at console.anthropic.com and set a monthly spend limit.
+
+### Email
+
+Any SMTP service works: a Microsoft 365 or Google Workspace mailbox, or a transactional service like Brevo or SendGrid. Use port 587 with an app password where your provider requires one. `Email__To` is the dealer's inbox; replies go straight to the customer's address when they gave one.
+
+### Optional: keep a copy of leads
+
+Set `Leads__TableConnection` to an Azure Storage connection string, and each lead is also saved to a `leads` table. Agree with the dealer how long to keep leads, and mention it in a privacy notice on the site (UK GDPR).
+
+## Things to change for a real dealer
+
+- Dealer details: the `Dealer__*` settings (name, phone, address, hours, extra info the bot can mention)
+- Brand colours: the `--accent` variables at the top of `web/src/styles.css`
+- Homepage text: `web/src/app/stock-list.ts`
+- Add a short privacy notice page before going live
+
+## Ideas for next steps
+
+- Prerender car pages for better Google indexing
+- Out-of-hours lead alerts by SMS or WhatsApp
+- A weekly email to the dealer summarising chats and leads
+- Evaluation tests for the chatbot (a set of sample questions with expected behaviour)

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>DealerSite.Core</RootNamespace>
+  </PropertyGroup>
+
+  <!-- No NuGet dependencies on purpose: all business logic lives here and is easy to test. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="DealerSite.Core.Tests" />
+  </ItemGroup>
+
+</Project>

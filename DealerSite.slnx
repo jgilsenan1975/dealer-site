@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/api/">
+    <Project Path="api/DealerSite.Api.csproj" />
+  </Folder>
+  <Folder Name="/core/">
+    <Project Path="core/DealerSite.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DealerSite.Core.Tests.csproj" />
+  </Folder>
+</Solution>

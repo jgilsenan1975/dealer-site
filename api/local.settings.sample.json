@@ -1,0 +1,32 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
+
+    "Claude__ApiKey": "PASTE-YOUR-ANTHROPIC-API-KEY-HERE",
+    "Claude__Model": "claude-haiku-5-5",
+
+    "Stock__SheetCsvUrl": "",
+    "Stock__LocalCsvPath": "../../../../sample-data/stock.csv",
+
+    "Dealer__Name": "Your Dealer Name",
+    "Dealer__Phone": "01234 567890",
+    "Dealer__Email": "sales@example.co.uk",
+    "Dealer__Address": "1 Example Road, Reading",
+    "Dealer__OpeningHours": "Mon–Sat 9am–5:30pm, Sun closed",
+    "Dealer__ExtraInfo": "Part-exchange welcome. All cars come with a fresh MOT and a 3-month warranty.",
+
+    "Email__SmtpHost": "",
+    "Email__SmtpPort": "587",
+    "Email__Username": "",
+    "Email__Password": "",
+    "Email__From": "",
+    "Email__To": "",
+
+    "Leads__TableConnection": ""
+  },
+  "Host": {
+    "CORS": "*"
+  }
+}
