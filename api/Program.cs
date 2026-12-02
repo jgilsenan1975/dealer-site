@@ -20,6 +20,9 @@ T Bind<T>(string section) where T : new()
 }
 
 var stockOptions = Bind<StockOptions>("Stock");
+// No Google Sheet and no local path set: fall back to the sample stock bundled with the API.
+if (string.IsNullOrWhiteSpace(stockOptions.SheetCsvUrl) && string.IsNullOrWhiteSpace(stockOptions.LocalCsvPath))
+    stockOptions.LocalCsvPath = Path.Combine(AppContext.BaseDirectory, "stock.csv");
 var claudeOptions = Bind<ClaudeOptions>("Claude");
 var emailOptions = Bind<EmailOptions>("Email");
 var dealer = Bind<DealerProfile>("Dealer");
