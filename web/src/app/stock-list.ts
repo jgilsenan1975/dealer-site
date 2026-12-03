@@ -37,7 +37,7 @@ type Sort = 'price-asc' | 'price-desc' | 'year-desc' | 'mileage-asc';
         </div>
 
         @if (sorted().length === 0) {
-          <p class="note">New stock is on its way. Give us a call to hear what's coming in.</p>
+          <p class="note">We have fantastic new stock coming in. Give us a call to hear what's coming in.</p>
         }
 
         <ul class="grid">
