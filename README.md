@@ -2,7 +2,7 @@
 
 A small, low-cost website for an independent car dealer:
 
-- **Stock pages** read live from a Google Sheet the dealer edits on their phone
+- **Stock pages** read live from a Google Sheet the dealer edits on their phone, or from Azure once the dealer manages stock on the **admin page** (`/admin`)
 - **AI chat assistant** (Claude) that answers questions about the cars in stock and captures viewing requests
 - **Enquiry form** on every car page
 - **Leads emailed** to the dealer (and optionally stored in Azure Table Storage)
@@ -10,7 +10,7 @@ A small, low-cost website for an independent car dealer:
 Running cost for a 5–10 car dealer: roughly £3–10 a month (hosting, domain and AI usage).
 
 ```
-Visitor ──> Angular site ──> .NET Functions API ──┬──> Google Sheet (stock)
+Visitor ──> Angular site ──> .NET Functions API ──┬──> Google Sheet or Azure Table + Blob storage (stock, photos)
             (Azure Static     (Azure Functions,   ├──> Claude API (chat)
              Web Apps)         Flex Consumption)  │
                                                   └──> Email (+ Table Storage) ──> Dealer
@@ -66,6 +66,25 @@ Locally, stock comes from `sample-data/stock.csv` until you set `Stock__SheetCsv
    The site picks up changes within about 5 minutes.
 
 The published link is public, so keep only stock information on that sheet, never customer details.
+
+## Stock admin page (optional)
+
+Instead of the Google Sheet, the dealer can manage cars at **`/admin`** on the site: add and edit cars, mark them sold, and upload photos from their phone or computer. Photos are shrunk in the browser before upload (which also strips their GPS location). Cars are kept in Azure Table Storage and photos in Azure Blob Storage, for pennies a month.
+
+The sheet stays in use until you switch over, so you can set this up and try it without changing the live site.
+
+1. **Storage account.** In the Azure portal, create a **Storage account**: Standard performance, Locally-redundant storage (LRS), same region as the Function App. Use a new one rather than the Function App's own storage, because the photos need to be publicly readable.
+   - Under **Settings → Configuration**, set **Allow Blob anonymous access** to **Enabled** and save. (The `photos` container is created for you; people can open a photo by its address but can't list them.)
+   - Under **Security + networking → Access keys**, copy **Connection string** (key1).
+2. **Settings.** In the Function App's environment variables, add:
+   - `Storage__ConnectionString`: the connection string from step 1
+   - `Admin__Password`: a long password (at least 12 characters; a few random words works well). The admin page stays switched off without it.
+3. **Import.** Open `https://<your site>/admin`, sign in, and click **Import from Google Sheet**. Check the cars and add any photos.
+4. **Switch over.** Add `Stock__Source` = `table`. The public site now shows the admin page's cars, and edits appear within about 30 seconds. Set it back to `sheet` to return to the Google Sheet at any time.
+
+Sign-in gives an 8-hour session for that browser tab. Changing `Admin__Password` signs everyone out. Ten wrong passwords from one address block sign-in for 15 minutes.
+
+Setting `Storage__ConnectionString` also saves a copy of each lead to a `leads` table (see below).
 
 ## Google reviews
 
@@ -124,7 +143,7 @@ Any SMTP service works: a Microsoft 365 or Google Workspace mailbox, or a transa
 
 ### Optional: keep a copy of leads
 
-Set `Leads__TableConnection` to an Azure Storage connection string, and each lead is also saved to a `leads` table. Agree with the dealer how long to keep leads, and mention it in a privacy notice on the site (UK GDPR).
+Set `Leads__TableConnection` to an Azure Storage connection string, and each lead is also saved to a `leads` table. If it isn't set, `Storage__ConnectionString` (from the admin page setup) is used. Agree with the dealer how long to keep leads, and mention it in a privacy notice on the site (UK GDPR).
 
 ## Things to change for a real dealer
 

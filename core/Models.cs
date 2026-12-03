@@ -1,6 +1,6 @@
 namespace DealerSite.Core;
 
-/// <summary>One car in stock, as read from the dealer's Google Sheet.</summary>
+/// <summary>One car in stock, from the Google Sheet or the admin page.</summary>
 public sealed record Vehicle
 {
     public required string Id { get; init; }

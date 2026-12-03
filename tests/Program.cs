@@ -204,6 +204,88 @@ var tests = new List<(string Name, Func<Task> Run)>
         Assert(logged[0].Contains("Email__From") && logged[0].Contains("Email__To") && !logged[0].Contains("Email__SmtpHost"),
             $"log was '{logged[0]}'");
     }),
+
+    ("Admin: validator tidies a good car and rejects bad ones", () =>
+    {
+        var now = new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);
+        var good = new VehicleInput
+        {
+            Make = " Ford ", Model = "Focus", Year = 2019, Price = 9995.004m, Mileage = 42100, Status = "sold",
+            PhotoUrls = ["https://x.test/a.jpg", " https://x.test/a.jpg ", ""],
+        };
+        Assert(VehicleValidator.Validate(good, "ford-focus", out var car, now) is null, "good car accepted");
+        Assert(car.Make == "Ford" && car.Price == 9995.00m && car.Status == "Sold" && car.PhotoUrls.Count == 1, "tidied");
+
+        Assert(VehicleValidator.Validate(good with { Model = " " }, "x", out _, now) is not null, "model required");
+        Assert(VehicleValidator.Validate(good with { Year = 2028 }, "x", out _, now) is not null, "year in future");
+        Assert(VehicleValidator.Validate(good with { Price = -1 }, "x", out _, now) is not null, "negative price");
+        Assert(VehicleValidator.Validate(good with { PhotoUrls = ["http://x.test/a.jpg"] }, "x", out _, now) is not null, "http photo");
+        Assert(VehicleValidator.Validate(good with { Status = "whatever" }, "x", out var fallback, now) is null
+            && fallback.Status == "Available", "unknown status becomes Available");
+        return Task.CompletedTask;
+    }),
+
+    ("Admin: ids are url-safe and unique", () =>
+    {
+        var a = VehicleIds.ForNewVehicle(new VehicleInput { Year = 2019, Make = "Mercedes-Benz", Model = "A Class / AMG" });
+        var b = VehicleIds.ForNewVehicle(new VehicleInput { Year = 2019, Make = "Mercedes-Benz", Model = "A Class / AMG" });
+        Assert(a.StartsWith("2019-mercedes-benz-a-class-amg-") && VehicleIds.IsValid(a), $"id was '{a}'");
+        Assert(a != b, "two new cars get different ids");
+        Assert(VehicleIds.FromSheet("Ford Focus #1") == "ford-focus-1", "sheet id cleaned");
+        Assert(VehicleIds.FromSheet("ford-focus-2019") == "ford-focus-2019", "valid sheet id kept");
+        Assert(!VehicleIds.IsValid("../etc") && !VehicleIds.IsValid(""), "bad ids rejected");
+        return Task.CompletedTask;
+    }),
+
+    ("Admin: photos are recognised by their content", () =>
+    {
+        Assert(PhotoRules.Detect([0xFF, 0xD8, 0xFF, 0xE0])?.ContentType == "image/jpeg", "jpeg");
+        Assert(PhotoRules.Detect([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0])?.ContentType == "image/png", "png");
+        Assert(PhotoRules.Detect("RIFF\0\0\0\0WEBPVP8 "u8)?.ContentType == "image/webp", "webp");
+        Assert(PhotoRules.Detect("<svg onload=alert(1)>"u8) is null, "svg rejected");
+        return Task.CompletedTask;
+    }),
+
+    ("Admin: password sign-in gives a token that expires", () =>
+    {
+        var now = DateTimeOffset.UtcNow;
+        var auth = new AdminAuth(new AdminOptions { Password = "correct horse battery" }, () => now);
+        Assert(auth.Login("wrong password!!") is null && auth.Login(null) is null, "wrong password refused");
+        var session = auth.Login("correct horse battery");
+        Assert(session is not null && auth.IsValid(session.Value.Token), "right password gives a valid token");
+
+        var token = session!.Value.Token;
+        Assert(!auth.IsValid(token + "x") && !auth.IsValid("9999999999.forged") && !auth.IsValid(null), "tampered tokens refused");
+        Assert(!new AdminAuth(new AdminOptions { Password = "a different password" }, () => now).IsValid(token),
+            "changing the password signs everyone out");
+        now = now.AddHours(9);
+        Assert(!auth.IsValid(token), "expired after 8 hours");
+
+        var tooShort = new AdminAuth(new AdminOptions { Password = "short" });
+        Assert(!tooShort.IsEnabled && tooShort.Login("short") is null, "short password leaves admin switched off");
+        return Task.CompletedTask;
+    }),
+
+    ("Stock service: table source hides sold cars, falls back if unreadable", async () =>
+    {
+        var store = new MemoryStore();
+        await store.SaveAsync(new Vehicle { Id = "a", Make = "Ford", Model = "Ka" });
+        await store.SaveAsync(new Vehicle { Id = "b", Make = "VW", Model = "Up", Status = "Sold" });
+        var handler = new FakeHandler(_ => throw new Exception("sheet must not be read"));
+        var service = new StockService(new HttpClient(handler), new StockOptions { Source = "Table", SheetCsvUrl = "https://sheet.test" }, store);
+
+        var cars = await service.GetStockAsync();
+        Assert(cars.Count == 1 && cars[0].Id == "a", "only the available car shown");
+
+        await store.SaveAsync(new Vehicle { Id = "c", Make = "Kia", Model = "Rio" });
+        Assert((await service.GetStockAsync()).Count == 1, "cached");
+        service.Invalidate();
+        Assert((await service.GetStockAsync()).Count == 2, "re-read after an edit");
+
+        store.Broken = true;
+        service.Invalidate();
+        Assert((await service.GetStockAsync()).Count == 2, "last good copy kept when storage fails");
+    }),
 };
 
 var failed = 0;
@@ -252,6 +334,23 @@ sealed class CapturingSink : ILeadSink
 {
     public List<Lead> Saved { get; } = [];
     public Task SaveAsync(Lead lead, CancellationToken ct = default) { Saved.Add(lead); return Task.CompletedTask; }
+}
+
+sealed class MemoryStore : IVehicleStore
+{
+    private readonly List<Vehicle> _cars = [];
+    public bool Broken { get; set; }
+
+    public Task<IReadOnlyList<Vehicle>> ListAsync(CancellationToken ct = default) =>
+        Broken ? throw new InvalidOperationException("storage down") : Task.FromResult<IReadOnlyList<Vehicle>>(_cars.ToList());
+    public Task<Vehicle?> GetAsync(string id, CancellationToken ct = default) => Task.FromResult(_cars.FirstOrDefault(c => c.Id == id));
+    public Task SaveAsync(Vehicle vehicle, DateTimeOffset? addedAt = null, CancellationToken ct = default)
+    {
+        _cars.RemoveAll(c => c.Id == vehicle.Id);
+        _cars.Insert(0, vehicle);
+        return Task.CompletedTask;
+    }
+    public Task<bool> DeleteAsync(string id, CancellationToken ct = default) => Task.FromResult(_cars.RemoveAll(c => c.Id == id) > 0);
 }
 
 sealed class FailingSink : ILeadSink

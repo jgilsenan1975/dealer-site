@@ -40,8 +40,8 @@ public sealed class LoggingLeadSink(ILogger logger) : ILeadSink
     }
 }
 
-/// <summary>Per-visitor limits for the chat and enquiry form endpoints.</summary>
-public sealed record RateLimits(RateLimiter Chat, RateLimiter Lead);
+/// <summary>Per-visitor limits for the chat, enquiry form and admin endpoints.</summary>
+public sealed record RateLimits(RateLimiter Chat, RateLimiter Lead, RateLimiter Login, RateLimiter Upload);
 
 public static class HttpRequestExtensions
 {

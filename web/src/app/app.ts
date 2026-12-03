@@ -1,7 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { RouterLink, RouterOutlet } from '@angular/router';
-import { catchError, of } from 'rxjs';
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { catchError, filter, map, of } from 'rxjs';
 import { ApiService } from './api.service';
 import { ChatWidget } from './chat-widget';
 
@@ -32,9 +32,20 @@ import { ChatWidget } from './chat-widget';
       </div>
     </footer>
 
-    <app-chat-widget />
+    @if (!isAdmin()) {
+      <app-chat-widget />
+    }
   `,
 })
 export class App {
   protected readonly dealer = toSignal(inject(ApiService).dealer$.pipe(catchError(() => of(undefined))));
+  private readonly router = inject(Router);
+  /** The chat assistant is for customers, so it's hidden on the admin page. */
+  protected readonly isAdmin = toSignal(
+    this.router.events.pipe(
+      filter(e => e instanceof NavigationEnd),
+      map(() => this.router.url.startsWith('/admin')),
+    ),
+    { initialValue: false },
+  );
 }

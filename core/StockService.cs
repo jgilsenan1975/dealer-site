@@ -18,48 +18,76 @@ public sealed class StockOptions
     public string SheetCsvUrl { get; set; } = "";
     public string LocalCsvPath { get; set; } = "";
     public TimeSpan CacheDuration { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// "sheet" (default): read the Google Sheet. "table": read the cars edited on the admin page,
+    /// kept in Azure Table Storage. Switch back to "sheet" at any time.
+    /// </summary>
+    public string Source { get; set; } = "sheet";
+    /// <summary>Table reads are cheap, so edits show on the site quickly.</summary>
+    public TimeSpan TableCacheDuration { get; set; } = TimeSpan.FromSeconds(30);
+
+    public bool UsesTable => Source.Trim().Equals("table", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
-/// Reads stock from a published Google Sheet (CSV) and caches it for a few minutes,
-/// so the sheet isn't hit on every page view.
+/// Reads stock from the published Google Sheet (CSV) or, once switched over, from Azure Table Storage,
+/// and caches it briefly so the source isn't hit on every page view.
 /// </summary>
-public sealed class StockService(HttpClient http, StockOptions options) : IStockService
+public sealed class StockService(HttpClient http, StockOptions options, IVehicleStore? store = null) : IStockService
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
     private IReadOnlyList<Vehicle> _cache = [];
     private DateTimeOffset _cachedAt = DateTimeOffset.MinValue;
 
+    private TimeSpan CacheDuration => options.UsesTable ? options.TableCacheDuration : options.CacheDuration;
+
     public async Task<IReadOnlyList<Vehicle>> GetStockAsync(CancellationToken ct = default)
     {
-        if (DateTimeOffset.UtcNow - _cachedAt < options.CacheDuration) return _cache;
+        if (DateTimeOffset.UtcNow - _cachedAt < CacheDuration) return _cache;
 
         await _lock.WaitAsync(ct);
         try
         {
-            if (DateTimeOffset.UtcNow - _cachedAt < options.CacheDuration) return _cache;
+            if (DateTimeOffset.UtcNow - _cachedAt < CacheDuration) return _cache;
 
-            string csv;
-            if (!string.IsNullOrWhiteSpace(options.SheetCsvUrl))
-                csv = await http.GetStringAsync(options.SheetCsvUrl, ct);
-            else if (!string.IsNullOrWhiteSpace(options.LocalCsvPath) && File.Exists(options.LocalCsvPath))
-                csv = await File.ReadAllTextAsync(options.LocalCsvPath, ct);
+            IReadOnlyList<Vehicle> all;
+            if (options.UsesTable)
+                all = store is not null
+                    ? await store.ListAsync(ct)
+                    : throw new InvalidOperationException("Stock:Source is \"table\" but Storage:ConnectionString isn't set.");
             else
-                throw new InvalidOperationException("No stock source configured: set Stock:SheetCsvUrl or Stock:LocalCsvPath.");
+                all = await LoadSheetAsync(ct);
 
-            _cache = StockCsvParser.Parse(csv).Where(v => v.IsAvailable).ToList();
+            _cache = all.Where(v => v.IsAvailable).ToList();
             _cachedAt = DateTimeOffset.UtcNow;
             return _cache;
         }
         catch when (_cache.Count > 0)
         {
-            // If the sheet is briefly unreachable, keep serving the last good copy.
+            // If the source is briefly unreachable, keep serving the last good copy.
             return _cache;
         }
         finally
         {
             _lock.Release();
         }
+    }
+
+    /// <summary>Makes the next request re-read the stock, e.g. straight after an admin edit.</summary>
+    public void Invalidate() => _cachedAt = DateTimeOffset.MinValue;
+
+    /// <summary>Every car in the Google Sheet, sold ones included. Used to import the sheet into the table.</summary>
+    public async Task<IReadOnlyList<Vehicle>> LoadSheetAsync(CancellationToken ct = default)
+    {
+        string csv;
+        if (!string.IsNullOrWhiteSpace(options.SheetCsvUrl))
+            csv = await http.GetStringAsync(options.SheetCsvUrl, ct);
+        else if (!string.IsNullOrWhiteSpace(options.LocalCsvPath) && File.Exists(options.LocalCsvPath))
+            csv = await File.ReadAllTextAsync(options.LocalCsvPath, ct);
+        else
+            throw new InvalidOperationException("No stock sheet configured: set Stock:SheetCsvUrl or Stock:LocalCsvPath.");
+        return StockCsvParser.Parse(csv);
     }
 }
 

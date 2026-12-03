@@ -9,6 +9,10 @@
 
     "Stock__SheetCsvUrl": "",
     "Stock__LocalCsvPath": "../../../../sample-data/stock.csv",
+    "Stock__Source": "sheet",
+
+    "Storage__ConnectionString": "",
+    "Admin__Password": "",
 
     "Dealer__Name": "Your Dealer Name",
     "Dealer__Phone": "01234 567890",
