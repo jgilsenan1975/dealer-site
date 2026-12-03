@@ -43,7 +43,8 @@ public sealed class ReviewsFunctions(IReviewsService reviews, ILogger<ReviewsFun
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Could not load Google reviews");
+            // Include the reason (e.g. Google's error reply) so it shows in the log stream.
+            logger.LogError(ex, "Could not load Google reviews: {Reason}", ex.Message);
             return new ObjectResult(new { error = "Reviews are temporarily unavailable." }) { StatusCode = 503 };
         }
     }
