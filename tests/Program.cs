@@ -194,6 +194,16 @@ var tests = new List<(string Name, Func<Task> Run)>
         Assert(limiter.TryAcquire("ip"), "allowed again after window");
         return Task.CompletedTask;
     }),
+
+    ("Email: logs which settings are missing instead of skipping silently", async () =>
+    {
+        var logged = new List<string>();
+        var sink = new EmailLeadSink(new EmailOptions { SmtpHost = "smtp.example.com", From = " " }, logged.Add);
+        await sink.SaveAsync(new Lead { Name = "Sam", Phone = "0123" });
+        Assert(logged.Count == 1, $"expected one log line, got {logged.Count}");
+        Assert(logged[0].Contains("Email__From") && logged[0].Contains("Email__To") && !logged[0].Contains("Email__SmtpHost"),
+            $"log was '{logged[0]}'");
+    }),
 };
 
 var failed = 0;

@@ -46,7 +46,7 @@ builder.Services.AddSingleton<IReviewsService>(sp =>
 builder.Services.AddSingleton<ILeadSink>(sp =>
 {
     var logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger("Leads");
-    var sinks = new List<ILeadSink> { new LoggingLeadSink(logger), new EmailLeadSink(emailOptions) };
+    var sinks = new List<ILeadSink> { new LoggingLeadSink(logger), new EmailLeadSink(emailOptions, msg => logger.LogInformation("{EmailStatus}", msg)) };
     if (!string.IsNullOrWhiteSpace(tableConnection)) sinks.Add(new TableLeadSink(tableConnection));
     return new CompositeLeadSink(sinks, ex => logger.LogError(ex, "Failed to deliver a lead"));
 });

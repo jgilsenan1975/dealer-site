@@ -15,15 +15,31 @@ public sealed class EmailOptions
     /// <summary>Where new leads are sent: the dealer's inbox.</summary>
     public string To { get; set; } = "";
 
-    public bool IsConfigured => SmtpHost != "" && From != "" && To != "";
+    public bool IsConfigured => MissingSettings().Count == 0;
+
+    /// <summary>The required settings that are empty, by their app-setting names, e.g. "Email__To".</summary>
+    public IReadOnlyList<string> MissingSettings()
+    {
+        var missing = new List<string>();
+        if (string.IsNullOrWhiteSpace(SmtpHost)) missing.Add("Email__SmtpHost");
+        if (string.IsNullOrWhiteSpace(From)) missing.Add("Email__From");
+        if (string.IsNullOrWhiteSpace(To)) missing.Add("Email__To");
+        return missing;
+    }
 }
 
 /// <summary>Emails each new lead to the dealer. Works with any SMTP provider (Microsoft 365, Gmail app password, Brevo, etc.).</summary>
-public sealed class EmailLeadSink(EmailOptions options) : ILeadSink
+/// <param name="log">Optional: told whether each lead was emailed or skipped, so it shows in the log stream.</param>
+public sealed class EmailLeadSink(EmailOptions options, Action<string>? log = null) : ILeadSink
 {
     public async Task SaveAsync(Lead lead, CancellationToken ct = default)
     {
-        if (!options.IsConfigured) return;
+        var missing = options.MissingSettings();
+        if (missing.Count > 0)
+        {
+            log?.Invoke($"Lead not emailed: email isn't set up. Missing settings: {string.Join(", ", missing)}");
+            return;
+        }
 
         using var client = new SmtpClient(options.SmtpHost, options.SmtpPort)
         {
@@ -38,6 +54,7 @@ public sealed class EmailLeadSink(EmailOptions options) : ILeadSink
         if (MailAddress.TryCreate(lead.Email, out var replyTo)) message.ReplyToList.Add(replyTo);
 
         await client.SendMailAsync(message, ct);
+        log?.Invoke($"Lead emailed to {options.To} via {options.SmtpHost}:{options.SmtpPort}");
     }
 }
 
