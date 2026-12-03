@@ -4,14 +4,20 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - "api/**"
+      - "core/**"
+      - "tests/**"
+      - ".github/workflows/deploy-api.yml"
   pull_request:
     types: [opened, synchronize, reopened, closed]
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
   build_and_deploy_job:
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.action != 'closed')
     runs-on: ubuntu-latest
     name: Build and Deploy Job
     steps:
@@ -29,7 +35,7 @@ jobs:
           ###### Repository/Build Configurations - These values can be configured to match your app requirements. ######
           # For more information regarding Static Web App workflow configurations, please visit: https://aka.ms/swaworkflowconfig
           app_location: "./web" # App source code path
-          api_location: "api" # Api source code path - optional
+          api_location: "" # The API is deployed separately to its own Functions app (deploy-api.yml)
           output_location: "dist/web/browser" # Built app content directory - optional
           ###### End of Repository/Build Configurations ######
 

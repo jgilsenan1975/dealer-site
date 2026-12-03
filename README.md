@@ -11,7 +11,8 @@ Running cost for a 5–10 car dealer: roughly £3–10 a month (hosting, domain 
 
 ```
 Visitor ──> Angular site ──> .NET Functions API ──┬──> Google Sheet (stock)
-            (Azure Static Web Apps)               ├──> Claude API (chat)
+            (Azure Static     (Azure Functions,   ├──> Claude API (chat)
+             Web Apps)         Flex Consumption)  │
                                                   └──> Email (+ Table Storage) ──> Dealer
 ```
 
@@ -79,17 +80,43 @@ Google's terms require reviews to be shown unedited, with the reviewer's name an
 
 ## Deploy to Azure
 
-1. **Push the repo to GitHub** (private is fine).
-2. **Create a Static Web App** in the Azure portal: choose the Standard plan for a business site (the Free plan has no SLA), connect the GitHub repo, and set:
-   - App location: `web`
-   - Output location: `dist/web/browser`
-   - API location: `api`
+The site and the API deploy separately, each with its own GitHub Actions workflow:
 
-   Azure adds a GitHub Actions workflow that builds and deploys on every push.
-3. **API runtime:** `web/public/staticwebapp.config.json` asks for `dotnet-isolated:10.0`. If your Static Web App doesn't offer that runtime for its built-in API, deploy `api/` as its own **Azure Functions app (Flex Consumption plan)** instead and link it under **Static Web App → APIs → Link**.
-4. **Application settings** (Static Web App → Environment variables, or the Functions app's settings). Use the same names as `local.settings.sample.json`, for example `Claude__ApiKey`, `Stock__SheetCsvUrl`, `Dealer__Name`, `Email__SmtpHost`, `Reviews__ApiKey`. Keep API keys here, never in the Angular code.
-5. **Custom domain:** buy it in the dealer's name, then add it under Static Web App → Custom domains. The SSL certificate is free and automatic.
-6. **Anthropic:** create an API key at console.anthropic.com and set a monthly spend limit.
+| Part | Hosted on | Workflow | Runs when |
+|---|---|---|---|
+| Angular site (`web/`) | Azure Static Web Apps | `azure-static-web-apps-*.yml` | anything outside `api/`, `core/`, `tests/` changes |
+| .NET API (`api/`, `core/`) | Azure Functions app, Flex Consumption plan | `deploy-api.yml` | `api/`, `core/` or `tests/` changes |
+
+Both can also be run by hand from the **Actions** tab (**Run workflow**).
+
+### 1. The site: Azure Static Web App
+
+Create a Static Web App in the Azure portal, connect the GitHub repo, and set:
+
+- App location: `web`
+- Output location: `dist/web/browser`
+- API location: leave empty
+
+Azure adds the site workflow to the repo. If it writes `api_location: "api"`, change it to `""`.
+
+### 2. The API: Azure Functions app
+
+1. **Create** a Function App and choose the **Flex Consumption** plan, with runtime stack **.NET**, version **10 (isolated worker)**. Pick a region near the dealer, e.g. UK South. Let it create a new storage account. Application Insights is optional.
+2. **Allow publish profiles:** Function App → **Settings → Configuration → General settings**, turn **SCM Basic Auth Publishing Credentials** on and save.
+3. **Connect GitHub:** Function App → **Overview → Get publish profile** downloads a file. In GitHub, go to **Settings → Secrets and variables → Actions**:
+   - **Secrets** tab: add `AZURE_FUNCTIONAPP_PUBLISH_PROFILE` and paste the whole file's contents.
+   - **Variables** tab: add `AZURE_FUNCTIONAPP_NAME` with the Function App's name.
+4. **CORS:** Function App → **API → CORS**, add the site's address (e.g. `https://proud-sand-016637110.8.azurestaticapps.net`, and later the custom domain, with and without `www`). Don't use `*`.
+5. **Point the site at the API:** put the Function App's **Default domain** (from its Overview page) in `web/src/app/api-base.production.ts`, e.g. `export const API_BASE = 'https://dealer-site-api.azurewebsites.net';`, then commit and push.
+
+### 3. Settings
+
+Add the app settings to the **Function App → Settings → Environment variables**. Use the same names as `local.settings.sample.json`, for example `Claude__ApiKey`, `Stock__SheetCsvUrl`, `Dealer__Name`, `Email__SmtpHost`, `Reviews__ApiKey`. Keep API keys here, never in the Angular code. Saving restarts the API, which also clears its stock and reviews caches.
+
+### 4. Domain and Anthropic
+
+- **Custom domain:** buy it in the dealer's name, then add it under Static Web App → Custom domains. The SSL certificate is free and automatic. Add the new address to the Function App's CORS list too.
+- **Anthropic:** create an API key at console.anthropic.com and set a monthly spend limit.
 
 ### Email
 

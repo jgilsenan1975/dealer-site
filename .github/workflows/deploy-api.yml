@@ -1,0 +1,46 @@
+# Builds, tests and deploys the .NET API to its own Azure Functions app (Flex Consumption plan).
+#
+# Needs, under Settings > Secrets and variables > Actions in GitHub:
+#   Variable  AZURE_FUNCTIONAPP_NAME             the Functions app's name, e.g. dealer-site-api
+#   Secret    AZURE_FUNCTIONAPP_PUBLISH_PROFILE  the app's publish profile (Overview > Get publish profile)
+name: Deploy API
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "api/**"
+      - "core/**"
+      - "tests/**"
+      - ".github/workflows/deploy-api.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    name: Build, test and deploy API
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Run tests
+        run: dotnet run --project tests -c Release
+
+      - name: Publish
+        run: dotnet publish api -c Release -o ${{ github.workspace }}/api-publish
+
+      - name: Deploy to Azure Functions
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ vars.AZURE_FUNCTIONAPP_NAME }}
+          package: ${{ github.workspace }}/api-publish
+          publish-profile: ${{ secrets.AZURE_FUNCTIONAPP_PUBLISH_PROFILE }}
+          sku: flexconsumption

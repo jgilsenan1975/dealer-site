@@ -55,6 +55,12 @@
           },
           "configurations": {
             "production": {
+              "fileReplacements": [
+                {
+                  "replace": "src/app/api-base.ts",
+                  "with": "src/app/api-base.production.ts"
+                }
+              ],
               "budgets": [
                 {
                   "type": "initial",
